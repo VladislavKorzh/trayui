@@ -227,6 +227,75 @@ def stars_worker():
           and o['page'][:2] == [200, 'page /components/button'] and o['missing'][0] == 404, [o['post'], o['page'], o['missing']])
 
 
+def analytics(p, url):
+    """Google Analytics through Google Tag Manager (the end of every page's head: analytics_head in tools/site.py) and the
+    cookie card that asks before it stores anything (site.js). The site is opened as its own host, mapped to this server,
+    and gtm.js is answered by a stand-in, so nothing reaches Google."""
+    links = json.loads((ROOT / 'tools' / 'links.json').read_text(encoding='utf-8'))
+    host, container = urllib.parse.urlparse(links.get('site', '')).hostname, links.get('gtm', '')
+    if not (host and container):
+        return
+    heads = {}
+    for name in ('index.html', 'components/button.html', 'shell/kits.html', '404.html'):
+        head, _, body = (SITE / name).read_text(encoding='utf-8').partition('</head>')
+        script = head[head.find('<script data-site-analytics>'):]
+        heads[name] = [head.count('<script data-site-analytics>'), container in script, 0 < script.find("gtag('consent', 'default'") < script.find('gtm.js'),
+                       'googletagmanager' in body, body.count('id="site-consent"')]
+    check('every page, the shell of the kits and the 404 page load the container at the end of the head, after setting Consent Mode, and nowhere else; '
+          'each but the 404 page has the cookie card', all(h[:4] == [1, True, True, False] for h in heads.values())
+          and [h[4] for h in heads.values()] == [1, 1, 1, 0], heads)
+    gtm = f'https://www.googletagmanager.com/gtm.js?id={container}'
+    at = f'http://{host}:{urllib.parse.urlparse(url).port}/'
+    b = p.chromium.launch(channel='chrome', args=[f'--host-resolver-rules=MAP {host} 127.0.0.1'])
+    ctx = b.new_context(viewport={'width': 1440, 'height': 900}, reduced_motion='reduce')
+    asked, errs = [], []
+    ctx.route('https://www.googletagmanager.com/**', lambda r: (asked.append(r.request.url), r.fulfill(status=200, content_type='text/javascript', body='window.__gtm = (window.__gtm || 0) + 1;')))
+    pg = ctx.new_page()
+    pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
+    state = """() => ({ on: document.documentElement.hasAttribute('data-analytics'), ran: window.__gtm || 0, card: !document.getElementById('site-consent').hidden,
+        layer: (window.dataLayer || []).filter(a => a && typeof a.length === 'number').map(a => Array.from(a).map(x => x instanceof Date ? 'a date' : x)),
+        kept: localStorage.getItem('tray-site-consent'), focus: document.activeElement.id || document.activeElement.textContent.trim().slice(0, 20),
+        cookies: document.cookie.split(';').map(c => c.split('=')[0].trim()).filter(Boolean) })"""
+    pg.goto(at + 'components/button', wait_until='load'); pg.wait_for_timeout(400)
+    first = pg.evaluate(state)
+    denied = {'ad_storage': 'denied', 'ad_user_data': 'denied', 'ad_personalization': 'denied', 'analytics_storage': 'denied'}
+    check(f'on {host} the page loads Google Tag Manager once, after Consent Mode denies every kind of storage, and the cookie card asks, a region named Cookies',
+          first['on'] and first['ran'] == 1 and asked == [gtm] and first['layer'][:2] == [['consent', 'default', denied], ['js', 'a date']] and first['card']
+          and pg.get_by_role('region', name='Cookies').is_visible(), [first, asked])
+    pg.get_by_role('button', name='Accept').click(); pg.wait_for_timeout(200)
+    took = pg.evaluate(state)
+    pg.goto(at + 'docs/installation', wait_until='load'); pg.wait_for_timeout(400)
+    later = pg.evaluate(state)
+    check('Accept keeps the yes in this browser, turns Analytics\' storage on at once and on every page after, closes the card and gives focus to the page',
+          took['kept'] == 'granted' and took['layer'][-1] == ['consent', 'update', {'analytics_storage': 'granted'}] and not took['card'] and took['focus'] == 'site-view'
+          and later['layer'][0] == ['consent', 'default', dict(denied, analytics_storage='granted')] and not later['card'], [took, later])
+    pg.evaluate(f"['_ga', '_ga_TEST'].forEach(n => {{ document.cookie = n + '=GA1.1.1.1; path=/; domain=.{host}'; document.cookie = n + '=GA1.1.1.1; path=/'; }})")
+    asking = pg.locator('.site-foot [data-site-consent-open]')
+    asking.scroll_into_view_if_needed(); asking.click(); pg.wait_for_timeout(200)
+    asked_again = pg.evaluate(state)
+    pg.get_by_role('button', name='Decline').click(); pg.wait_for_timeout(200)
+    declined = pg.evaluate(state)
+    check('"Cookies" at the foot of a page asks again, with focus on the card; Decline turns the storage off, removes Analytics\' cookies and gives focus back',
+          asked_again['card'] and asked_again['focus'] == 'Decline' and set(asked_again['cookies']) >= {'_ga', '_ga_TEST'}
+          and declined['kept'] == 'denied' and declined['layer'][-1] == ['consent', 'update', {'analytics_storage': 'denied'}] and not declined['card']
+          and not {'_ga', '_ga_TEST'} & set(declined['cookies']) and declined['focus'] == 'Cookies', [asked_again, declined])
+    n = len(asked)
+    pg.goto(url, wait_until='load'); pg.wait_for_timeout(300)
+    local = pg.evaluate(state)
+    check('at any other address (this machine, a copy of the site) nothing is loaded and the card does not ask; Consent Mode is still set',
+          not local['on'] and len(asked) == n and not local['card'] and local['layer'][0][:2] == ['consent', 'default'], local)
+    ph = b.new_context(viewport={'width': 390, 'height': 844}, reduced_motion='reduce')
+    ph.route('https://www.googletagmanager.com/**', lambda r: r.fulfill(status=200, content_type='text/javascript', body=''))
+    pp = ph.new_page()
+    pp.goto(at, wait_until='load'); pp.wait_for_timeout(400)
+    box = pp.evaluate("""() => { const c = document.getElementById('site-consent').getBoundingClientRect(), a = document.querySelector('.tray-hero__actions .tray-btn').getBoundingClientRect();
+        return [Math.round(c.top), Math.round(c.bottom), Math.round(c.height), Math.round(a.bottom)]; }""")
+    check('on a phone the card fits the screen, at most 256 px tall, and leaves the home page\'s Get started clear', box[1] <= 844 and box[2] <= 256 and box[3] <= box[0], box)
+    pp.screenshot(path=str(SHOTS / 'phone-cookies.png'))
+    check('no script errors with the container loaded and the card answered', not errs, errs[:3])
+    b.close()
+
+
 def main():
     SHOTS.mkdir(parents=True, exist_ok=True)
     data = next((SITE / '_').glob('data.*.js')).read_text(encoding='utf-8')  # the map of the site: its name holds a hash of it
@@ -1145,6 +1214,7 @@ def main():
         check('on a phone the code of a chart opens within the screen', code.evaluate('d => d.open') and box['x'] >= 0 and box['x'] + box['width'] <= 390, box)
         check('no script errors on a phone', not perr, perr[:3])
         b.close()
+        analytics(p, url)
     server.shutdown()
     bad = [r for r in results if not r[1]]
     print(f'{len(results) - len(bad)} of {len(results)} checks pass; screenshots in {SHOTS}')

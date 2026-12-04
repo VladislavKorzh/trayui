@@ -52,12 +52,21 @@
     if (own && typeof own.css === 'string' && /^[a-z0-9-]+$/.test(own.id || '')) document.getElementById('site-own-theme').textContent = own.css;
   } catch (e) { /* no theme of their own */ }
 })();
-</script>{{#jsonld}}
+</script>{{#analytics}}
+{{analytics_head}}{{/analytics}}{{#jsonld}}
 <script type="application/ld+json">{{jsonld}}</script>{{/jsonld}}
 </head>
 <body>
 <button class="tray-btn tray-btn--dark tray-btn--xs site-skip" type="button" id="site-skip">Skip to the page</button>
-<div class="tray-app tray-app--header site" id="site">
+{{#analytics}}<section class="tray-consent tray-consent--fixed tray-raised site-consent" id="site-consent" aria-labelledby="site-consent-title" hidden>
+  <h2 class="nav" id="site-consent-title">Cookies</h2>
+  <p class="tray-consent__text">With your leave, Google Analytics keeps two cookies that count which pages are read, with nothing that names you. <a href="/kits/privacy#analytics">Privacy</a></p>
+  <div class="tray-consent__actions">
+    <button class="tray-btn tray-btn--quiet tray-btn--sm" type="button" data-site-consent="denied">Decline</button>
+    <button class="tray-btn tray-btn--quiet tray-btn--sm" type="button" data-site-consent="granted">Accept</button>
+  </div>
+</section>
+{{/analytics}}<div class="tray-app tray-app--header site" id="site">
   <header class="tray-topbar tray-app__header site-top">
     <div class="tray-topbar__start">
       <button class="tray-btn tray-btn--quiet tray-btn--sm tray-btn--icon tray-app__menu" type="button" data-tray="open" data-target="#site-sheet" aria-label="Menu"><svg class="tray-icon" aria-hidden="true"><use href="#tray-i-menu"/></svg></button>

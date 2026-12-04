@@ -3,6 +3,7 @@
   "repo": "https://github.com/VladislavKorzh/trayui",
   "public": true,
   "site": "https://trayui.com",
+  "gtm": "GTM-NZ42DSWP",
   "cdn": "https://cdn.jsdelivr.net/gh/VladislavKorzh/trayui@v{version}/system/dist",
   "license": "MIT",
   "author": "Vladyslav Korzh",

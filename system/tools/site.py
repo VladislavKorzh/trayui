@@ -37,6 +37,10 @@ PUBLIC = bool(LINKS.get('public'))  # the repository is open: the site may link 
 NPM = bool(LINKS.get('npm'))  # trayui and trayui-react are on npm: the site says to install them, and jsDelivr serves the files from there
 CDN = (f'https://cdn.jsdelivr.net/npm/trayui@{VERSION}' if NPM else LINKS.get('cdn', '').replace('{version}', VERSION) if PUBLIC
        else LINKS.get('site', '')).rstrip('/')
+GTM = LINKS.get('gtm', '')  # the container of Google Tag Manager (Google Analytics in it) the site loads on its own host
+# At the foot of a page: the privacy notice (the shop's, which covers the site too) and "Cookies", which asks again
+PRIVACY = ('<li><a href="/kits/privacy">Privacy</a></li>'
+           '<li><button class="site-cookies" type="button" data-site-consent-open>Cookies</button></li>')
 from build import BLOCK_GROUPS, GROUPS, TEMPLATE_GROUPS, dark_themes, read_blocks, read_templates  # the order of the groups, the blocks, the templates, and which themes are dark
 import og
 
@@ -493,6 +497,34 @@ def stars(repo):
             pass
         print(f'GitHub did not answer ({e}), and no count was kept: the header shows no stars', file=sys.stderr)
         return None
+
+
+def analytics_head(container, host):
+    """The script at the end of every page's head that loads Google Tag Manager, with Google Analytics in it, and only on the
+    site's own host: a copy of the site, the site as it is built and checked here, and a page of it framed elsewhere load
+    nothing. Consent Mode is set first: every kind of storage is denied, but Analytics' once the visitor said yes on the
+    cookie card (site.js keeps the answer in this browser), so Google gets visits without cookies until then. It marks <html>
+    data-analytics when it loads the container, which tells site.js to ask. data-site-analytics lets the shop take it off
+    its pages that may hold a key or a payment."""
+    if not (container and host):
+        return ''
+    return ('<script data-site-analytics>\n'
+            '/* Google Analytics through Google Tag Manager, on ' + host + ' only, and storing nothing before a yes on the cookie card. */\n'
+            'window.dataLayer = window.dataLayer || [];\n'
+            'function gtag() { dataLayer.push(arguments); }\n'
+            '(function () {\n'
+            '  var yes = false;\n'
+            "  try { yes = localStorage.getItem('tray-site-consent') === 'granted'; } catch (e) { yes = false; }\n"
+            "  gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: yes ? 'granted' : 'denied' });\n"
+            "  gtag('js', new Date());\n"
+            f'  if (location.hostname !== {json.dumps(host)}) return;\n'
+            "  document.documentElement.setAttribute('data-analytics', '');\n"
+            "  var s = document.createElement('script');\n"
+            '  s.async = true;\n'
+            f"  s.src = 'https://www.googletagmanager.com/gtm.js?id=' + {json.dumps(container)};\n"
+            '  document.head.appendChild(s);\n'
+            '})();\n'
+            '</script>')
 
 
 def github_link(repo, count, cls='', word=True):
@@ -1087,6 +1119,11 @@ def build():
              'site': site_url, 'author': LINKS.get('author', ''), 'author_url': LINKS.get('author_url', ''),
              'icon_wall': ''.join(icon(n) for n in sorted(icons)), 'themes': len(tok['color']['themes']),
              'theme_menu': theme_menu(theme_data(tok)['list']), 'mark': MARK, 'plays': len(plays), 'articles': len(articles), 'templates': len(templates)}
+    # Google Analytics through Google Tag Manager, on the site's own host, after a yes on the cookie card (site.js); the shop's
+    # privacy page, which covers the site too, says what it keeps
+    facts['analytics'] = bool(GTM and site_url)
+    facts['privacy'] = PRIVACY if facts['analytics'] else ''
+    facts['analytics_head'] = analytics_head(GTM, urllib.parse.urlparse(site_url).hostname if site_url else '')
     star_count = stars(facts['repo']) if facts['repo'] else None
     facts['github'] = github_link(facts['repo'], star_count, 'tray-topbar__wide', word=False) if facts['repo'] else ''  # in the header, and in the sheet on a phone
     facts['github_sheet'] = github_link(facts['repo'], star_count) if facts['repo'] else ''
@@ -1587,12 +1624,13 @@ def build():
         """The foot of every page but the home page, which has a footer of its own: what this is, and its licence."""
         md = f'/{route(ident)}.md'
         source = ''
+        privacy = PRIVACY if facts['analytics'] else ''
         if facts['repo'] and ident.startswith('c-'):
             name = next(c['name'] for c in comps if c['id'] == ident)
             source = f'<li><a href="{facts["repo"]}/blob/main/system/project/components/{name}/README.md">Source of this page</a></li>'
         return (f'<footer class="site-foot"><p>Tray UI {VERSION}, a design system in plain HTML and CSS, released under the {facts["license"]} licence.</p>'
                 '<ul class="tray-footer__legal">' + ('<li><a href="/articles">Articles</a></li>' if articles else '') + '<li><a href="/docs/changelog">Changelog</a></li>'
-                f'<li><a href="{md}">This page in Markdown</a></li><li><a href="/llms.txt">llms.txt</a></li>{source}</ul></footer>')
+                f'<li><a href="{md}">This page in Markdown</a></li><li><a href="/llms.txt">llms.txt</a></li>{source}{privacy}</ul></footer>')
     for ident in index:
         if ident != 'home':
             chunks['pages/' + ident][ident]['html'] += foot(ident)

@@ -863,6 +863,48 @@
   }
   if (document.readyState === 'complete') freshStars(); else window.addEventListener('load', freshStars, { once: true });
 
+  /* ---------- Cookies ----------
+     On its own host the site loads Google Tag Manager, with Google Analytics in it (the end of the head; data-analytics on
+     <html> says it did), and Consent Mode keeps Analytics from storing anything until the visitor says yes on this card.
+     The card asks on the first visit; the answer is kept in this browser, for the site and the kits alike, and "Cookies" at
+     the foot of a page asks again. A no takes a yes back: Analytics stops storing, and the cookies it set are removed.
+     The card does not hold focus: an answer gives it back to the button that asked, else to the page. */
+  var consent = $('#site-consent'), CONSENT = 'tray-site-consent', asker = null;
+  function consentKept() { try { return localStorage.getItem(CONSENT); } catch (e) { return null; } }
+  function forgetAnalytics() {
+    var host = location.hostname.split('.');
+    document.cookie.split(';').forEach(function (c) {
+      var name = c.split('=')[0].trim();
+      if (!/^_ga(_|$)/.test(name)) return;
+      document.cookie = name + '=; Max-Age=0; path=/';
+      for (var i = 0; i < host.length - 1; i++) document.cookie = name + '=; Max-Age=0; path=/; domain=.' + host.slice(i).join('.');
+    });
+  }
+  function answerConsent(yes) {
+    try { localStorage.setItem(CONSENT, yes ? 'granted' : 'denied'); } catch (e) { /* asked again on the next page */ }
+    if (typeof window.gtag === 'function') window.gtag('consent', 'update', { analytics_storage: yes ? 'granted' : 'denied' });
+    if (!yes) forgetAnalytics();
+    var had = consent.contains(document.activeElement);
+    consent.hidden = true;
+    if (asker && document.contains(asker)) asker.focus({ preventScroll: true });
+    else if (had) view.focus({ preventScroll: true });
+    asker = null;
+  }
+  if (consent) {
+    if (document.documentElement.hasAttribute('data-analytics') && !/^(granted|denied)$/.test(consentKept() || '')) consent.hidden = false;
+    consent.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-site-consent]');
+      if (b) answerConsent(b.getAttribute('data-site-consent') === 'granted');
+    });
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('[data-site-consent-open]') : null;
+      if (!b) return;
+      asker = b;
+      consent.hidden = false;
+      $('[data-site-consent]', consent).focus();
+    });
+  }
+
   /* For tests, and for the pages that make links (the Themes page). */
   S.go = go; S.here = current; S.urlOf = urlOf; S.query = query; S.paths = PATHS;
 

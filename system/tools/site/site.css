@@ -336,6 +336,9 @@ a.site-logo:active .site-mark__bar { transform: scale(1.14, .78); }
 .site-foot a { color: var(--ink-soft); }
 .site-foot .tray-footer__legal { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); margin: 0; padding: 0; list-style: none; }
 .site-foot .tray-footer__legal a { display: inline-flex; align-items: center; min-block-size: var(--size-hit); }
+/* "Cookies" at the foot of a page: a button, which opens the cookie card (site.js), drawn as the links beside it. */
+.site-cookies { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .2em; cursor: pointer; }
+.site-foot .site-cookies { display: inline-flex; align-items: center; min-block-size: var(--size-hit); color: var(--ink-soft); }
 
 @media (max-width: 64rem) {
   .site-maker { grid-template-columns: minmax(0, 1fr); }
