@@ -1467,7 +1467,8 @@ a.tray-item:hover, button.tray-item:hover { filter: brightness(.96); }
 
 /* ---------- Tabs: a tray strip, the current tab in solid ink ---------- */
 
-.tray-tabs { position: relative; display: inline-flex; gap: var(--space-1); max-inline-size: 100%; padding: var(--space-1); border-radius: var(--radius-button); background: var(--tray-fill); overflow-x: auto; scrollbar-width: none; }
+/* As wide as its tabs wherever it sits: a grid or a flex column stretches what has no width of its own, so it has one. tray-tabs--fill spans. */
+.tray-tabs { position: relative; display: inline-flex; gap: var(--space-1); inline-size: fit-content; max-inline-size: 100%; padding: var(--space-1); border-radius: var(--radius-button); background: var(--tray-fill); overflow-x: auto; scrollbar-width: none; }
 .tray-tabs::-webkit-scrollbar { display: none; }
 /* A strip of links may be a list: it drops the browser's bullets and margins (with no weight, so any rule of yours wins). */
 :where(ul.tray-tabs, ol.tray-tabs) { margin: 0; list-style: none; }
@@ -2025,7 +2026,7 @@ th[aria-sort="ascending"] .tray-sort .tray-icon, th[aria-sort="descending"] .tra
 .tray-pagehead__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .tray-pagehead__meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-5); color: var(--ink-muted); font: 400 .875rem/1.4 var(--font-sans); }
 .tray-pagehead__meta > * { display: inline-flex; align-items: center; gap: 6px; }
-.tray-pagehead > .tray-tabs { justify-self: start; margin-block-start: var(--space-3); }
+.tray-pagehead > .tray-tabs { margin-block-start: var(--space-3); }
 
 /* ---------- Workspace switcher, user menu, the person cell ---------- */
 

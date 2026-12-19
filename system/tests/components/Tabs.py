@@ -124,3 +124,35 @@ PARITY += [
 # form carries data-tray="tabs" there, and bundle.js switches the panels and moves with the arrows.
 STATIC = True
 STATIC_SKIP = {'Controlled': "the figures under the tabs are the preview's own React state, which a static page's own script keeps"}
+
+
+WIDTHS = '''() => {
+  const host = document.createElement('div');
+  host.id = 'widths';
+  host.style.inlineSize = '600px';
+  const strip = fill => `<div class="tray-tabs${fill ? ' tray-tabs--fill' : ''}" role="tablist" aria-label="Mode"><button class="tray-tab" type="button" role="tab" aria-selected="true">One link</button><button class="tray-tab" type="button" role="tab" aria-selected="false" tabindex="-1">Many links</button></div>`;
+  host.innerHTML = `
+    <div class="tray-stack" data-in="grid">${strip()}</div>
+    <div style="display: flex; flex-direction: column" data-in="column">${strip()}</div>
+    <div style="display: flex; align-items: center; block-size: 120px" data-in="row">${strip()}</div>
+    <div class="tray-stack" data-in="fill">${strip(true)}</div>
+    <div class="tray-stack" data-in="narrow" style="inline-size: 120px">${strip()}</div>`;
+  document.body.prepend(host);
+  return Object.fromEntries([...host.children].map(box => {
+    const s = box.firstElementChild, a = s.getBoundingClientRect(), b = box.getBoundingClientRect();
+    const tabs = [...s.children].reduce((w, t) => w + t.getBoundingClientRect().width, 0);
+    return [box.dataset.in, { width: Math.round(a.width), box: Math.round(b.width), tabs: Math.round(tabs), mid: Math.round(a.top + a.height / 2 - b.top - b.height / 2), scrolls: s.scrollWidth > s.clientWidth }];
+  }));
+}'''
+
+
+def test_own_width(t):
+    """Issue #3: a strip of tabs keeps the width of its tabs in a grid (tray-stack) and in a flex column, which stretch
+    what has no width of its own; tray-tabs--fill spans; a flex row still centres it; a strip too wide still scrolls."""
+    pg = t.open()
+    w = pg.evaluate(WIDTHS)
+    for where in ('grid', 'column'):
+        t.check(f'in a {where} the strip is as wide as its tabs, not the {w[where]["box"]}px around it', w[where]['width'] < w[where]['box'] and w[where]['width'] - w[where]['tabs'] < 24, w[where])
+    t.eq('tray-tabs--fill spans the column', w['fill']['width'], w['fill']['box'])
+    t.check('a flex row that centres keeps the strip centred', abs(w['row']['mid']) <= 1, w['row'])
+    t.check('in a column too narrow for it the strip stays inside and scrolls', w['narrow']['width'] == w['narrow']['box'] and w['narrow']['scrolls'], w['narrow'])
